@@ -12,6 +12,8 @@ below are not answered.
 - A report must name the contract, the function, the exact path to a loss or a freeze and,
   when it concerns a deployed contract, the chain and proxy address. A reproducible test is
   welcome. A list of patterns is not a report.
+- A `vaultType` classification discrepancy alone does not demonstrate loss or frozen funds.
+  Reports must identify the consuming integration and the resulting behavior.
 - Automated or AI-assisted reviews must be checked by a person before being sent. The code
   carries `Audit/LLM note:` comments on the functions that are most often misread: read them
   before reporting the function they sit on.
@@ -60,6 +62,10 @@ Anything under `src/` that is not listed above, and any mock under `mock/` direc
   and the admin surface is a known, accepted trade-off. Centralization findings are not
   answered.
 - Hedera, see above.
+- CCIP cross-chain trade routes are not currently implemented. CCIP interfaces and mint/burn
+  hooks alone do not establish an active bridge route. Cross-chain arbitrage reports must
+  concern an active route and identify its configured pools, enabled lanes, mint/burn
+  permissions and executable deposit-bridge-redeem path. Hypothetical routes are out of scope.
 - Gas optimizations, style, naming, NatSpec, floating pragma remarks, events, and anything
   Slither reports: `audit/slither-report.md` is the baseline and its items are triaged.
 - Risks of the external protocols the vaults deposit into (Aave, Krystal) and of the assets
@@ -87,6 +93,9 @@ These were reported, reviewed and accepted as is. Do not report them again.
   exposure is bounded by their remaining supply.
 - `setTotalAssets()` is a manual owner-only NAV correction hook.
 - `_withdrawFromVault` gates instant exits on the share owner's stake, not the caller's.
+- Withdrawal fee policy: fees are charged only when `stakeForFeeReduction` and `stakeToken`
+  are non-zero and the holder's stake is below the threshold. A zero threshold disables
+  withdrawal fees regardless of `withdrawalFeeRate`. This is intentional.
 - `getFeeData()` on an empty vault or on share dust below `10 ** decimalsOffset`, with a
   non-zero performance fee rate, can set a high-water mark that is not at asset scale. The
   performance fee rate is 0 on every vault and the marks were reset to the price per share in
@@ -129,11 +138,20 @@ These were reported, reviewed and accepted as is. Do not report them again.
 ### Krystal wrapper
 
 - Surplus Krystal shares received by `mint()` stay in the wrapper and are counted by
-  `totalAssets()`: they accrue to all holders, nothing is stranded.
+  `totalAssets()`. Redemption uses one Krystal share per wrapper share; surplus is not
+  distributed pro rata through the current redemption path.
 - The zero-supply branch of `previewMint()` cannot be reached on a live Krystal vault.
 - Switching the Krystal vault is an owner operation and does not move funds by itself.
 - The wrapper follows the external Krystal flow and does not implement the queued-withdrawal
   and freezable-asset workflow of the Ledgity vaults.
+
+## Known limitations
+
+- Fixed-term vault (lyREI): disabling withdrawal requests scans the full historical request
+  array. Batch cancellation reduces the work for pending requests but does not remove
+  historical entries or bound the final scan. A sufficiently large request history can
+  prevent the disabling transaction from completing. This limitation is not resolved by
+  batch cancellation.
 
 ## Disclosure history and acknowledgements
 

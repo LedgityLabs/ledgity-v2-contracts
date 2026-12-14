@@ -781,9 +781,10 @@ contract FixedTermInvestmentVault is
   /**
    * @notice Enable or disable new withdrawal requests.
    * @param enabled True to accept new requests, false to block them.
-   * @dev Disabling also cancels all pending requests. If the request array is too large to
-   *      process in one transaction, use `cancelPendingWithdrawalRequests` with selected ids.
-   * @dev Loop DoS is an operator concern: `cancelPendingWithdrawalRequests` is the escape hatch.
+   * @dev Disabling scans the full historical request array and cancels pending requests.
+   *      `cancelPendingWithdrawalRequests` reduces pending cancellation work but does not
+   *      remove historical entries or bound the final scan. A sufficiently large history
+   *      can prevent this transaction from completing even after batch cancellation.
    */
   function updateWithdrawalRequestsEnabled(
     bool enabled
