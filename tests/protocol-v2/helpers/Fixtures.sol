@@ -103,6 +103,18 @@ contract Fixtures is Test {
 
   // ======== SETUP FUNCTIONS ======== //
 
+  function _setUpLocalVaultAssets() internal {
+    vm.warp(1800000000);
+    globalOwner = GlobalOwner(address(new ERC1967Proxy(address(new GlobalOwner()), "")));
+    globalPause = GlobalPause(address(new ERC1967Proxy(address(new GlobalPause()), "")));
+    globalAccessList = GlobalAccessList(address(new ERC1967Proxy(address(new GlobalAccessList()), "")));
+    globalOwner.initialize();
+    globalPause.initialize(address(globalOwner));
+    globalAccessList.initialize(address(globalOwner));
+    mockUsdc = new MockERC20("Mock USDC", "mUSDC", 6);
+    ldyToken = new GenericERC20("Ledgity Token", "LDY", 18);
+  }
+
   function _selectFork() internal {
     // Fork network based on HARDHAT_DEPLOY_FORK environment variable
     string memory forkTarget = Utils.toUpperCase(
