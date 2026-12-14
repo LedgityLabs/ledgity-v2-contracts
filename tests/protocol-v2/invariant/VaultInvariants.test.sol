@@ -30,24 +30,22 @@ contract Vault_InvariantsTest is StdInvariant, Test, Fixtures {
 
   // Test assets
   IERC20 public asset;
-  MockLToken public lToken;
 
   // Configuration
   uint256 public INITIAL_VAULT_ASSETS;
 
   function setUp() public {
-    _setUp();
+    _setUpLocalVaultAssets();
 
-    asset = usdc;
-    lToken = _createLToken(asset);
-    vault = _createVault(asset, IERC20(address(lToken)));
+    asset = mockUsdc;
+    vault = _createVaultWithConfig(asset, IERC20(address(0)), false);
 
     INITIAL_VAULT_ASSETS =
       1_000_000 *
       10 ** IERC20Metadata(address(asset)).decimals();
 
     // Setup initial vault state
-    deal(address(asset), address(this), INITIAL_VAULT_ASSETS);
+    mockUsdc.mint(address(this), INITIAL_VAULT_ASSETS);
     asset.approve(address(vault), INITIAL_VAULT_ASSETS);
     vault.deposit(INITIAL_VAULT_ASSETS, address(this));
 
@@ -78,19 +76,22 @@ contract Vault_InvariantsTest is StdInvariant, Test, Fixtures {
     }
   }
 
-  /**
-   * @notice INV-2: Buffer assets must never exceed total vault assets
-   * @dev Buffer is a subset of total assets
-   */
-  function invariant_buffer_lte_totalAssets() public view {
-    uint256 bufferAssets = vault.getBufferAssets();
-    uint256 totalAssets = vault.totalAssets();
-
-    assertLe(
-      bufferAssets,
-      totalAssets,
-      "INV-2: Buffer exceeds total assets"
-    );
+  // Buffer funding is independent of NAV. Burning shares moves the
+  // corresponding claim from NAV to the queue until it is paid.
+  function invariant_queuedClaims() public view {
+    assertEq(vault.getWithdrawalRequestCount(), handler.requestCount());
+    uint256 pending;
+    uint256 count = handler.requestCount();
+    for (uint256 i; i < count; i++) {
+      (address user, uint256 amount,, bool processed) = vault.withdrawalRequests(i);
+      (address owner, uint256 owed, bool paid) = handler.claims(i);
+      assertEq(user, owner);
+      assertEq(amount, owed);
+      assertEq(processed, paid);
+      if (!paid) pending += owed;
+    }
+    assertEq(pending + handler.paid(), handler.requested());
+    assertTrue(handler.correctPayments());
   }
 
   /**
@@ -224,18 +225,9 @@ contract Vault_InvariantsTest is StdInvariant, Test, Fixtures {
     uint256 netDeposits = handler.ghost_totalDeposits();
     uint256 netWithdrawals = handler.ghost_totalWithdrawals();
 
-    // Expected minimum assets = initial + deposits - withdrawals
-    uint256 expectedMinAssets = initialAssets +
-      netDeposits -
-      netWithdrawals;
-
-    // Current assets should be >= expected (due to yield)
-    // Allow small tolerance for rounding
-    uint256 tolerance = expectedMinAssets / 10000; // 0.01%
-
     assertGe(
-      currentAssets + tolerance,
-      expectedMinAssets,
+      currentAssets + netWithdrawals + handler.requested(),
+      initialAssets + netDeposits,
       "INV-10: Assets below expected minimum"
     );
   }
@@ -335,6 +327,18 @@ contract VaultHandler is Test, Fixtures {
   uint256 public ghost_withdrawalCount;
   uint256 public ghost_initialAssets;
 
+  struct Claim {
+    address owner;
+    uint256 owed;
+    bool paid;
+  }
+
+  mapping(uint256 => Claim) public claims;
+  uint256 public requestCount;
+  uint256 public requested;
+  uint256 public paid;
+  bool public correctPayments = true;
+
   // Ghost variables - Price tracking
   uint256 public ghost_currentSharePrice;
   uint256 public ghost_highWaterMarkPrice;
@@ -419,6 +423,7 @@ contract VaultHandler is Test, Fixtures {
     // Give actor assets
     deal(address(asset), actor, amount);
 
+    uint256 beforeDeposit = vault.totalAssets();
     // Perform deposit
     vm.startPrank(actor);
     asset.approve(address(vault), amount);
@@ -426,7 +431,7 @@ contract VaultHandler is Test, Fixtures {
     vm.stopPrank();
 
     // Update ghost variables
-    ghost_totalDeposits += amount;
+    ghost_totalDeposits += vault.totalAssets() - beforeDeposit;
     ghost_depositCount++;
     _updateGhostPriceTracking();
     _updateGhostTimeTracking();
@@ -466,6 +471,46 @@ contract VaultHandler is Test, Fixtures {
     _updateGhostTimeTracking();
   }
 
+  function request(uint256 actorSeed, uint256 sharesPct) external {
+    address actor = _randomActor(actorSeed);
+    uint256 shares = vault.balanceOf(actor) * bound(sharesPct, 1, 100) / 100;
+    if (shares < 1e12) return;
+    uint256 nav = vault.totalAssets();
+    uint256 gasFee = vault.withdrawalGasFee();
+    vm.deal(actor, gasFee);
+    vm.prank(actor);
+    vault.requestWithdrawal{value: gasFee}(shares);
+    uint256 owed = nav - vault.totalAssets();
+    claims[requestCount++] = Claim(actor, owed, false);
+    requested += owed;
+    _updateGhostPriceTracking();
+    _updateGhostTimeTracking();
+  }
+
+  function settle(uint256 seed) external {
+    if (requestCount == 0) return;
+    uint256[] memory ids = new uint256[](1);
+    ids[0] = seed % requestCount;
+    Claim storage claim = claims[ids[0]];
+    if (claim.paid) return;
+
+    uint256 nav = vault.totalAssets();
+    uint256 balance = asset.balanceOf(claim.owner);
+    uint256 buffer = vault.getBufferAssets();
+    uint256 funding = claim.owed > buffer ? claim.owed - buffer : 0;
+    deal(address(asset), liquidityManager, funding);
+    vm.startPrank(liquidityManager);
+    asset.approve(address(vault), funding);
+    vault.processRequests(ids, funding);
+    vm.stopPrank();
+
+    if (asset.balanceOf(claim.owner) != balance + claim.owed ||
+        vault.totalAssets() != nav) correctPayments = false;
+    claim.paid = true;
+    paid += claim.owed;
+    _updateGhostTimeTracking();
+  }
+
   /**
    * @notice Liquidity manager deposits to buffer
    * @param amount Raw fuzzed amount
@@ -491,7 +536,7 @@ contract VaultHandler is Test, Fixtures {
    */
   function skimBuffer(uint256 amount) external {
     uint256 bufferAssets = vault.getBufferAssets();
-    if (bufferAssets == 0) return;
+    if (bufferAssets < MIN_DEPOSIT) return;
 
     amount = bound(amount, MIN_DEPOSIT, bufferAssets);
 

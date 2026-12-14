@@ -30,13 +30,13 @@ contract LTokenMigration_IntegrationTest is Test, Fixtures {
   function setUp() public {
     _setUp();
 
-    // Use mock WETH for consistent 18 decimals
     asset = usdc;
     oneAsset = 10 ** IERC20Metadata(address(asset)).decimals();
     BASE_AMOUNT = 10000 * oneAsset;
 
     lToken = _createLToken(asset);
-    vault = _createVault(asset, IERC20(address(lToken)));
+    // Keep dust deposits in the vault so the fuzz test measures migration rounding.
+    vault = _createVaultWithConfig(asset, IERC20(address(lToken)), false);
 
     // Setup approvals
     _setupApprovalsForVault(vault, asset);

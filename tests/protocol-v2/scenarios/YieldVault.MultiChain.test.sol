@@ -149,7 +149,7 @@ contract YieldVault_MultiChain_ScenarioTest is ScenarioEngine {
    * @dev Tests that vaults stay in sync even with different activity patterns
    */
   function test_scenario_asymmetricActivity() public {
-    ScenarioAction[] memory actions = new ScenarioAction[](12);
+    ScenarioAction[] memory actions = new ScenarioAction[](13);
 
     // Initial deposits on both chains
     actions[0] = ScenarioAction({
@@ -258,8 +258,17 @@ contract YieldVault_MultiChain_ScenarioTest is ScenarioEngine {
       vaultIndex: 0
     });
 
-    // Withdrawals on Base
+    // The second vault's 10% buffer only holds about 13k before this exit.
     actions[10] = ScenarioAction({
+      actionType: ActionType.DepositToBuffer,
+      actor: liquidityManager,
+      args: Args.depositToBuffer(10000 * 1e6),
+      timeWarp: 0,
+      expected: ExpectedOutcome.Success,
+      revertMessage: "",
+      vaultIndex: 1
+    });
+    actions[11] = ScenarioAction({
       actionType: ActionType.Withdraw,
       actor: testAccount1,
       args: Args.withdraw(20000 * 1e6, testAccount1, testAccount1),
@@ -270,7 +279,7 @@ contract YieldVault_MultiChain_ScenarioTest is ScenarioEngine {
     });
 
     // Withdrawal on Arbitrum
-    actions[11] = ScenarioAction({
+    actions[12] = ScenarioAction({
       actionType: ActionType.Withdraw,
       actor: testAccount1,
       args: Args.withdraw(20000 * 1e6, testAccount1, testAccount1),
@@ -356,8 +365,8 @@ contract YieldVault_MultiChain_ScenarioTest is ScenarioEngine {
     LedgityYieldVault vaultUsdc = vaults[0].vault;
     LedgityYieldVault vaultUsdcMock = vaults[1].vault;
 
-    uint256 sharePriceUsdc = vaultUsdc.convertToAssets(1e6);
-    uint256 sharePriceUsdcMock = vaultUsdcMock.convertToAssets(1e6);
+    uint256 sharePriceUsdc = vaultUsdc.convertToAssets(1e18);
+    uint256 sharePriceUsdcMock = vaultUsdcMock.convertToAssets(1e18);
 
     // Both should have appreciated
     assertGt(

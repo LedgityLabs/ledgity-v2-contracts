@@ -32,7 +32,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
   );
 
   function setUp() public {
-    _setUp();
+    _setUpLocalVaultAssets();
     _setupDistributor();
     _setupUsers();
 
@@ -127,6 +127,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     vm.expectEmit(true, true, true, true);
     emit Claimed(0, testAccount1, claimAmount);
 
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, claimAmount, proof);
 
     assertEq(
@@ -155,10 +156,12 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     uint256 claimAmount = 100 * 1e18;
 
     // First claim should succeed
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, claimAmount, proof);
 
     // Second claim should revert
     vm.expectRevert(CouncilMerkleDistributor.AlreadyClaimed.selector);
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, claimAmount, proof);
   }
 
@@ -182,6 +185,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     uint256 claimAmount = 100 * 1e18;
 
     vm.expectRevert(CouncilMerkleDistributor.InvalidProof.selector);
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, claimAmount, wrongProof);
   }
 
@@ -191,6 +195,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     bytes32[] memory emptyProof = new bytes32[](0);
 
     vm.expectRevert();
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, 100 * 1e18, emptyProof);
   }
 
@@ -201,6 +206,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     bytes32[] memory emptyProof = new bytes32[](0);
 
     vm.expectRevert();
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, 100 * 1e18, emptyProof);
   }
 
@@ -267,6 +273,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     distributor.unpauseLocal();
 
     bytes32[] memory proof = merkle.getProof(data, 0);
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, 100 * 1e18, proof);
 
     assertTrue(distributor.isClaimed(0));
@@ -305,8 +312,11 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     uint256 balance2Before = rewardToken.balanceOf(testAccount2);
     uint256 balance3Before = rewardToken.balanceOf(testAccount3);
 
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, 100 * 1e18, proof1);
+    vm.prank(testAccount2);
     distributor.claim(1, testAccount2, 200 * 1e18, proof2);
+    vm.prank(testAccount3);
     distributor.claim(2, testAccount3, 300 * 1e18, proof3);
 
     assertEq(
@@ -344,6 +354,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
 
     // Claim first period
     bytes32[] memory proof1 = merkle.getProof(data1, 0);
+    vm.prank(testAccount1);
     distributor.claim(0, testAccount1, 100 * 1e18, proof1);
 
     // Second period - combined rewards (simulate off-chain combination)
@@ -375,7 +386,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     address account
   ) public {
     vm.assume(account != address(0));
-    vm.assume(amount > 0 && amount <= REWARD_AMOUNT);
+    amount = bound(amount, 1, REWARD_AMOUNT);
     index = bound(index, 0, 1000);
 
     // Create merkle tree with multiple entries to avoid single leaf issue
@@ -391,9 +402,12 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     bytes32[] memory proof = merkle.getProof(data, 0);
     uint256 balanceBefore = rewardToken.balanceOf(account);
 
+    vm.prank(account);
     distributor.claim(index, account, amount, proof);
 
-    assertEq(rewardToken.balanceOf(account), balanceBefore + amount);
+    // A transfer from the distributor to itself has zero net balance change.
+    uint256 received = account == address(distributor) ? 0 : amount;
+    assertEq(rewardToken.balanceOf(account), balanceBefore + received);
     assertTrue(distributor.isClaimed(index));
   }
 
@@ -418,6 +432,7 @@ contract CouncilMerkleDistributor_UnitTest is Test, Fixtures {
     distributor.unpauseLocal();
 
     bytes32[] memory proof = merkle.getProof(data, 0);
+    vm.prank(testAccount1);
     distributor.claim(index, testAccount1, 100 * 1e18, proof);
 
     // Should be true after claim

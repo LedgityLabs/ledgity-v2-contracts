@@ -181,6 +181,54 @@ leaving funds in the old pool, a double count of the buffer on fulfillment, dupl
 ids in `processRequests`, the instant-exit gate reading the caller instead of the owner, the
 high-water mark scale, and the staking base-reward cursor and zero-address transfer.
 
+## Verification on 14 December 2026
+
+The V2 suite covers the accepted ERC-4626 differences in
+`tests/protocol-v2/integration/VaultSettlement.t.sol`. It checks actual token and share
+movements, delayed payment, failed batches, duplicate IDs and repeated settlement.
+`VaultInvariants.test.sol` tracks each queued claim from the NAV reduction at request time
+to the recipient's balance change at settlement. These checks cover contract accounting.
+They cannot attest to the value or availability of assets held outside the vault.
+
+The liquidity buffer can exceed share NAV. A buffer top-up moves liquidity into the vault
+without issuing shares or increasing NAV. Both observed vaults had zero unpaid requests.
+
+- Ethereum lyEUR at block 25882837. The liquidity manager
+  [called depositToBuffer for 10,000 EURC](https://etherscan.io/tx/0x58bf008711d4e7f186b73fe2d92a20932cfa72d45f6454dea3dbc7253d4fe882).
+  The buffer rose from 1.407928 to 10,001.407927 while NAV stayed at 6,269.386056.
+  After the [first redemption](https://etherscan.io/tx/0xdd6efe1b8f398dfaf583a039445db6a0f0d41da3145cba292fada65bb9ed9137)
+  and [second redemption](https://etherscan.io/tx/0x75881358e38437ef04cdd7793ef47564df96c88ee8f872d8f402f3abfb427578),
+  block 25980298 showed 3,787.067308 in the buffer and 54.276437 in NAV.
+- Arbitrum lyUSD. The manager [replenished the buffer](https://arbiscan.io/tx/0x84e6d9f12e852e43413a4c101f2930ff46aba934e05579bc1a3ee4e3319c17a1)
+  with 1,801.151167 USDC. The [last redemption](https://arbiscan.io/tx/0xeaa3e14007467fb820e7c6182da1f10bde6df9b6ff85988f530f4dbf3e0176d0)
+  left a small residual. The indexed receipt-token transfers netted to 3.195442 units,
+  with no direct transfers from another holder. At block 533268708 the buffer was
+  3.224644 and NAV was 1.119370. The later 94.641951 USDC payment entered and left
+  [in the same transaction](https://arbiscan.io/tx/0x4244917a24af732b52edba33ae96c20bc4ef9277f655c43241004cd37e1f0560).
+
+The five supported networks still ran the V2 staking implementation preceding `8cc0abc`.
+Their restriction lists were empty at review time. The owner checks for withdrawal and
+both claim paths are covered in the repository. No staking upgrade was executed.
+
+The staking gas stress test uses a four-year lock, ten overlapping reward periods
+and no prior claims. Foundry 1.10.1 measured 18,418,021 gas for a single withdrawal,
+above the test's 16,777,216 limit. A checkpoint (9,999,293 gas) followed by withdrawal
+(9,312,220 gas) paid the same amount in the fixture. The test checks both budgets and
+payout equality. A single-call withdrawal in this scenario remains above the limit.
+
+## Automated checks
+
+Pushes and pull requests run the V2 suite against Ethereum block 26629364. A `v*`
+tag or a manual run with `release` selected also checks Ethereum, Base, Arbitrum,
+Linea and Sonic. CI compares the exact deployed runtime hashes of the 24 listed proxies
+with `data/release-codehashes.json` and compares candidate storage layouts with the
+compiled reference at `b622eaf`. Vault and staking upgrade and rollback tests use
+local forks. RPC overrides use the corresponding `<CHAIN>_RPC_URL` environment secrets.
+
+After an approved deployment, verify the new implementations independently before
+updating the affected hashes and the workflow's reference revision together. The
+pinned comparison complements the explorer-based check below.
+
 ## Upgrade procedure
 
 Every upgrade of a proxy goes through, before any proposal is signed:

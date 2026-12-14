@@ -72,7 +72,8 @@ contract ScenarioComputations is Test, Fixtures {
     uint256 sharesToMint = _computeSharesForDeposit(
       netDeposit,
       stateAfterFees.totalSupply,
-      stateAfterFees.totalAssets
+      stateAfterFees.totalAssets,
+      10 ** vault.decimalsOffset()
     );
 
     // Expected total assets increases by net deposit
@@ -107,8 +108,9 @@ contract ScenarioComputations is Test, Fixtures {
     expectedState.lastFeeTime = stateAfterFees.lastFeeTime;
 
     // _addAssets calls _registerFundRevenue which updates lastCompoundTime
-    uint256 timeElapsed = block.timestamp -
-      stateAfterFees.lastCompoundTime;
+    uint256 timeElapsed = block.timestamp > stateAfterFees.lastCompoundTime
+      ? block.timestamp - stateAfterFees.lastCompoundTime
+      : 0;
     uint256 fullDays = timeElapsed / 1 days;
     expectedState.lastCompoundTime =
       stateAfterFees.lastCompoundTime +
@@ -221,17 +223,17 @@ contract ScenarioComputations is Test, Fixtures {
     // Total supply decreases by shares burned
     expectedState.totalSupply =
       stateAfterFees.totalSupply -
-      sharesBurned;
+      sharesBurned + _computeWithdrawalFee(sharesBurned, vault.withdrawalFeeRate());
 
-    // Buffer stays same (assets withdrawn separately)
-    expectedState.bufferAssets = stateAfterFees.bufferAssets;
+    expectedState.bufferAssets = stateAfterFees.bufferAssets - assetsWithdrawn;
 
     // Time-based state (updated by harvestFees and _withdrawAssets)
     expectedState.lastFeeTime = stateAfterFees.lastFeeTime;
 
     // _withdrawAssets calls _registerFundRevenue which updates lastCompoundTime
-    uint256 timeElapsed = block.timestamp -
-      stateAfterFees.lastCompoundTime;
+    uint256 timeElapsed = block.timestamp > stateAfterFees.lastCompoundTime
+      ? block.timestamp - stateAfterFees.lastCompoundTime
+      : 0;
     uint256 fullDays = timeElapsed / 1 days;
     expectedState.lastCompoundTime =
       stateAfterFees.lastCompoundTime +
@@ -276,24 +278,10 @@ contract ScenarioComputations is Test, Fixtures {
       accountBefore.userShareBalance -
       sharesBurned;
 
-    // Assets withdrawn from buffer first, then liquidity manager
-    uint256 bufferAssets = stateBefore.bufferAssets;
-    if (bufferAssets >= assetsWithdrawn) {
-      // All from buffer
-      expectedAccount.liquidityManagerAssetBalance = accountBefore
-        .liquidityManagerAssetBalance;
-    } else {
-      // Buffer + liquidity manager
-      uint256 fromLiquidityManager = assetsWithdrawn - bufferAssets;
-      expectedAccount.liquidityManagerAssetBalance =
-        accountBefore.liquidityManagerAssetBalance -
-        fromLiquidityManager;
-    }
-
-    // Fee recipient shares increase due to harvestFees
+    expectedAccount.liquidityManagerAssetBalance = accountBefore.liquidityManagerAssetBalance;
     expectedAccount.feeRecipientShareBalance =
-      accountBefore.feeRecipientShareBalance +
-      feeSharesMinted;
+      accountBefore.feeRecipientShareBalance + feeSharesMinted +
+      _computeWithdrawalFee(sharesBurned, vault.withdrawalFeeRate());
   }
 
   // ======== TIME WARP COMPUTATIONS ======== //
@@ -377,7 +365,7 @@ contract ScenarioComputations is Test, Fixtures {
 
     // Convert fees to shares (accounting for dilution)
     feeSharesMinted = totalFeeAssets.mulDiv(
-      stateBefore.totalSupply + 1,
+      stateBefore.totalSupply,
       stateBefore.totalAssets - totalFeeAssets + 1,
       Math.Rounding.Up
     );
@@ -396,7 +384,7 @@ contract ScenarioComputations is Test, Fixtures {
       expectedState.totalAssets,
       expectedState.totalSupply
     );
-    expectedState.highWaterMark = newSharePrice >
+    expectedState.highWaterMark = stateBefore.totalSupply != 0 && newSharePrice >
       stateBefore.highWaterMark
       ? newSharePrice
       : stateBefore.highWaterMark;
@@ -523,13 +511,10 @@ contract ScenarioComputations is Test, Fixtures {
   function _computeSharesForDeposit(
     uint256 netDeposit,
     uint256 totalSupply,
-    uint256 totalAssets
+    uint256 totalAssets,
+    uint256 virtualShares
   ) internal pure returns (uint256 shares) {
-    if (totalSupply == 0 || totalAssets == 0) {
-      return netDeposit;
-    }
-
-    shares = netDeposit.mulDiv(totalSupply, totalAssets);
+    shares = netDeposit.mulDiv(totalSupply + virtualShares, totalAssets + 1);
   }
 
   /**
@@ -622,20 +607,16 @@ contract ScenarioComputations is Test, Fixtures {
     uint256 performanceFeeRate
   ) internal pure returns (uint256 performanceFeeAssets) {
     // Price per share before performance fees
-    uint256 pricePerShare = (stateBefore.totalAssets -
-      managementFeeAssets).mulDiv(
-        1e18,
-        stateBefore.totalSupply + 1,
-        Math.Rounding.Up
-      );
+    if (stateBefore.totalSupply == 0) return 0;
+    uint256 pricePerShare = (stateBefore.totalAssets + 1 -
+      managementFeeAssets).mulDiv(1e18, stateBefore.totalSupply);
 
     if (pricePerShare > stateBefore.highWaterMark) {
       uint256 profitPerShare = pricePerShare -
         stateBefore.highWaterMark;
       uint256 profit = profitPerShare.mulDiv(
         stateBefore.totalSupply,
-        1e18,
-        Math.Rounding.Up
+        1e18
       );
       performanceFeeAssets = profit.mulDiv(
         performanceFeeRate,

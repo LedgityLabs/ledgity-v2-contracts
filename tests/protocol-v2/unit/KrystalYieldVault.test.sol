@@ -180,10 +180,10 @@ contract MockKrystalVault is IKrystalVault {
 
   function getVaultConfig()
     external
-    pure
+    view
     returns (bool, uint8, uint8, address, address[] memory, uint16)
   {
-    return (true, 0, 0, address(0), new address[](0), 0);
+    return (true, 0, 0, address(principalToken), new address[](0), 0);
   }
 }
 

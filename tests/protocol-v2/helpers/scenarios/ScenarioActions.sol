@@ -290,10 +290,9 @@ contract ScenarioActions is Test, ScenarioComputations {
       user
     );
 
-    vm.startPrank(user);
-    result.sharesBurned = vault.withdraw(assets, receiver, owner);
-    result.assetsWithdrawn = assets;
-    vm.stopPrank();
+    result.sharesBurned = vault.convertToShares(assets);
+    vm.prank(user);
+    result.assetsWithdrawn = vault.withdraw(assets, receiver, owner);
 
     _validateWithdrawState(
       vault,
@@ -301,7 +300,7 @@ contract ScenarioActions is Test, ScenarioComputations {
       user,
       vaultBefore,
       accountBefore,
-      assets,
+      result.assetsWithdrawn,
       result.sharesBurned
     );
   }

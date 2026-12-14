@@ -24,7 +24,7 @@ import { IAaveLendingPoolV3 } from "src/protocol-v2/interfaces/IAaveLendingPoolV
  * @notice Rehearses the vault maintenance upgrade on a fork of the target chain: the live
  * proxies are pointed at the new implementation by their owner, then `updateHighWaterMark`
  * resets the mark to the live price. Checks that the storage and every getter survive, that
- * the standalone LedgityDataProvider returns what the removed vault views returned, that the
+ * the standalone LedgityDataProvider returns the same requests across upgrades, that the
  * upgrade can be rolled back, and that each fixed path behaves (fee checkpoint, duplicate
  * request IDs, blacklisted shares). Two tests rehearse the withdrawal fee alignment planned
  * for the V3 launch (`updateVaultParams` with the 50k veLDY threshold), which is not in the
@@ -290,16 +290,6 @@ contract Skip_VaultFixesUpgradeFork is Test {
     assertEq(a.feeRecipientShares, b.feeRecipientShares, "feeRecipientShares");
   }
 
-  /// @dev A view the live implementation still has and the new one no longer does
-  function _liveView(
-    address vault,
-    bytes memory call
-  ) internal view returns (ILedgityDataProvider.WithdrawalRequestRead[] memory) {
-    (bool ok, bytes memory data) = vault.staticcall(call);
-    require(ok, "live view reverted");
-    return abi.decode(data, (ILedgityDataProvider.WithdrawalRequestRead[]));
-  }
-
   function _assertSameRequests(
     ILedgityDataProvider.WithdrawalRequestRead[] memory a,
     ILedgityDataProvider.WithdrawalRequestRead[] memory b
@@ -411,9 +401,6 @@ contract Skip_VaultFixesUpgradeFork is Test {
         false,
         uint256(0)
       );
-      (bool liveOk, ) = vault.staticcall(liveView);
-      assertTrue(liveOk, "the live implementation has the view");
-
       _upgrade(i);
 
       assertEq(
@@ -436,39 +423,20 @@ contract Skip_VaultFixesUpgradeFork is Test {
     for (uint256 i; i < targets.length; i++) {
       address vault = targets[i].vault;
       uint256 count = _vault(i).getWithdrawalRequestCount();
-      ILedgityDataProvider.WithdrawalRequestRead[] memory all = _liveView(
-        vault,
-        abi.encodeWithSignature("getWithdrawalRequests(bool,uint256)", false, uint256(0))
-      );
-      ILedgityDataProvider.WithdrawalRequestRead[] memory pending = _liveView(
-        vault,
-        abi.encodeWithSignature("getWithdrawalRequests(bool,uint256)", true, uint256(0))
-      );
-      ILedgityDataProvider.WithdrawalRequestRead[] memory latest = _liveView(
-        vault,
-        abi.encodeWithSignature("getWithdrawalRequests(bool,uint256)", false, uint256(3))
-      );
+      // These views moved to the data provider in the deployed release.
+      ILedgityDataProvider.WithdrawalRequestRead[] memory all =
+        dataProvider.getWithdrawalRequests(vault, false, 0);
+      ILedgityDataProvider.WithdrawalRequestRead[] memory pending =
+        dataProvider.getWithdrawalRequests(vault, true, 0);
+      ILedgityDataProvider.WithdrawalRequestRead[] memory latest =
+        dataProvider.getWithdrawalRequests(vault, false, 3);
       ILedgityDataProvider.WithdrawalRequestRead[] memory ofUser;
       ILedgityDataProvider.WithdrawalRequestRead[] memory byIds;
       address requester;
       if (0 < count) {
         requester = all[all.length - 1].user;
-        ofUser = _liveView(
-          vault,
-          abi.encodeWithSignature(
-            "getUserWithdrawalRequests(address,bool,uint256)",
-            requester,
-            false,
-            uint256(0)
-          )
-        );
-        byIds = _liveView(
-          vault,
-          abi.encodeWithSignature(
-            "getWithdrawalRequestsByIds(uint256[])",
-            _requestIds(count - 1, 0)
-          )
-        );
+        ofUser = dataProvider.getUserWithdrawalRequests(vault, requester, false, 0);
+        byIds = dataProvider.getWithdrawalRequestsByIds(vault, _requestIds(count - 1, 0));
       }
 
       _upgrade(i);
@@ -656,12 +624,8 @@ contract Skip_VaultFixesUpgradeFork is Test {
       address liveImplementation = address(
         uint160(uint256(vm.load(vault, IMPLEMENTATION_SLOT)))
       );
-      bytes memory liveView = abi.encodeWithSignature(
-        "getWithdrawalRequests(bool,uint256)",
-        false,
-        uint256(0)
-      );
-      ILedgityDataProvider.WithdrawalRequestRead[] memory before = _liveView(vault, liveView);
+      ILedgityDataProvider.WithdrawalRequestRead[] memory before =
+        dataProvider.getWithdrawalRequests(vault, false, 0);
 
       _upgrade(i);
       (, uint256 price) = _vault(i).getFeeData();
@@ -682,10 +646,8 @@ contract Skip_VaultFixesUpgradeFork is Test {
       bytes32[] memory rawRolledBack = _rawStorage(vault);
       for (uint256 s; s < RAW_SLOTS; s++)
         assertEq(rawRolledBack[s], rawUpgraded[s], string.concat("slot ", vm.toString(s)));
-      // The live views answer again, equal to the provider; the requests are the ones from
-      // before the bundle, only hasFeeReduction follows the new threshold
-      ILedgityDataProvider.WithdrawalRequestRead[] memory liveNow = _liveView(vault, liveView);
-      _assertSameRequests(liveNow, dataProvider.getWithdrawalRequests(vault, false, 0));
+      ILedgityDataProvider.WithdrawalRequestRead[] memory liveNow =
+        dataProvider.getWithdrawalRequests(vault, false, 0);
       assertEq(liveNow.length, before.length, "request count");
       for (uint256 r; r < before.length; r++) {
         assertEq(liveNow[r].requestId, before[r].requestId, "requestId");

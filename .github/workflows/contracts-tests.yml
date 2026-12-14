@@ -1,30 +1,97 @@
-on: [push]
-
 name: Run contracts tests
 
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Check live deployments and rehearse upgrades
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
 env:
-  FOUNDRY_PROFILE: ci
+  FOUNDRY_FFI: "false"
+  FOUNDRY_INVARIANT_RUNS: "50"
+  FOUNDRY_INVARIANT_DEPTH: "100"
+  FOUNDRY_INVARIANT_FAIL_ON_REVERT: "true"
 
 jobs:
   check:
     name: Foundry project
     runs-on: ubuntu-latest
     environment: actions-env
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: "lts/*"
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      - name: Run V2 tests on a pinned fork
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+          MAINNET_FORKING_BLOCK: "26629364"
+        run: npm test
 
-      - name: Install dependencies
-        run: npm i
-
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
-
-      - name: Run tests
-        run: npm run test
+  release:
+    name: Release checks on ${{ matrix.network }}
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release
+    needs: check
+    runs-on: ubuntu-latest
+    environment: actions-env
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        network: [mainnet, base, arbitrum, linea, sonic]
+    env:
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+      BASE_RPC_URL: ${{ secrets.BASE_RPC_URL || 'https://mainnet.base.org' }}
+      ARBITRUM_RPC_URL: ${{ secrets.ARBITRUM_RPC_URL || 'https://arb1.arbitrum.io/rpc' }}
+      LINEA_RPC_URL: ${{ secrets.LINEA_RPC_URL || 'https://rpc.linea.build' }}
+      SONIC_RPC_URL: ${{ secrets.SONIC_RPC_URL || 'https://rpc.soniclabs.com' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      - name: Compare exact live runtime hashes and release storage layouts
+        shell: bash
+        run: |
+          # Hardhat requires an account even for compilation. Never use a funded key.
+          export DEPLOYER_PK=$(node -p "require('ethers').Wallet.createRandom().privateKey")
+          mkdir -p release-baseline
+          git archive b622eaf423c2ddd2cd418f9a1569029e00970551 src tasks types hardhat.config.ts tsconfig.json package.json data | tar -x -C release-baseline
+          (cd release-baseline && ../node_modules/.bin/hardhat compile --concurrency 2)
+          npx hardhat check-storage-layout --network ${{ matrix.network }} --baseline "$PWD/release-baseline/artifacts"
+      - name: Rehearse upgrades and rollbacks on a local fork
+        env:
+          HARDHAT_DEPLOY_FORK: ${{ matrix.network }}
+        shell: bash
+        run: |
+          # Keep both suites on the same block behind the RPC head.
+          chain=${HARDHAT_DEPLOY_FORK^^}
+          rpc="${chain}_RPC_URL"
+          head=$(cast block-number --rpc-url "${!rpc}")
+          export "${chain}_FORKING_BLOCK=$((head - 10))"
+          forge test --threads 1 --fork-retries 6 --compute-units-per-second 150 -vv \
+            --match-contract 'Skip_(VaultFixesUpgradeFork|StakingRewardsFixUpgradeFork)' \
+            --match-test 'test_upgrade_preservesState|test_rollback_restoresTheLiveImplementation|test_dataProvider_matchesLiveViews'

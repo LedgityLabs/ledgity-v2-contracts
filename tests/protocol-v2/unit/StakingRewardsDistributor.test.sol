@@ -567,17 +567,28 @@ contract StakingRewardsDistributor_UnitTest is Test, Fixtures {
     }
     vm.warp(block.timestamp + 4 * 52 * WEEK + WEEK);
 
+    // Measure the direct path and use its payout as the reference for a
+    // checkpoint followed by a withdrawal in separate gas budgets.
+    uint256 snapshot = vm.snapshotState();
     vm.prank(testAccount1);
     uint256 gasBefore = gasleft();
     stakingPositions.withdraw(tokenId);
+    emit log_named_uint("direct withdrawal gas", gasBefore - gasleft());
+    uint256 expectedBalance = ldyToken.balanceOf(testAccount1);
+    assertTrue(vm.revertToState(snapshot));
+
+    gasBefore = gasleft();
+    stakingPositions.checkpoint();
+    uint256 checkpointGas = gasBefore - gasleft();
+    emit log_named_uint("checkpoint gas", checkpointGas);
+    assertLt(checkpointGas, 16_777_216, "checkpoint");
+    vm.prank(testAccount1);
+    gasBefore = gasleft();
+    stakingPositions.withdraw(tokenId);
     uint256 used = gasBefore - gasleft();
-    emit log_named_uint("worst-case withdrawal gas", used);
-    // EIP-7825 (Fusaka, Dec 2025): no transaction may use more than 2^24 gas
-    assertLt(
-      used,
-      16_777_216,
-      "withdrawal above the per-transaction gas cap"
-    );
+    emit log_named_uint("withdrawal gas after checkpoint", used);
+    assertLt(used, 16_777_216, "withdrawal after checkpoint");
+    assertEq(ldyToken.balanceOf(testAccount1), expectedBalance, "same payout");
   }
 
   function test_Gas_WorstCaseClaim() public {

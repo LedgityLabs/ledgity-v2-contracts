@@ -1,3 +1,5 @@
+import { Artifacts } from "hardhat/internal/artifacts";
+import codeHashes from "../data/release-codehashes.json";
 import { task } from "hardhat/config";
 import { HardhatRuntimeEnvironment } from "hardhat/types";
 import {
@@ -296,14 +298,15 @@ task(
     "selfTest",
     "Check that the corrupt distributor of 31a1123 is rejected",
   )
-  .setAction(async ({ selfTest }, hre: HardhatRuntimeEnvironment) => {
+  .addOptionalParam("baseline", "Compare with pinned release artifacts and exact runtime hashes")
+  .setAction(async ({ selfTest, baseline }, hre: HardhatRuntimeEnvironment) => {
     const { ethers } = hre;
     const chainId = Number(await hre.getChainId());
     const targets = TARGETS_BY_CHAIN[chainId];
     if (!targets)
       throw Error(`No upgradeable target listed for chain ${chainId}`);
     const apiKey = process.env.ETHERSCAN_API_KEY;
-    if (!apiKey) throw Error("ETHERSCAN_API_KEY is not set");
+    if (!baseline && !apiKey) throw Error("ETHERSCAN_API_KEY is not set");
 
     await hre.run("compile", { quiet: true });
 
@@ -430,9 +433,29 @@ task(
       return;
     }
 
+    const release = baseline ? new Artifacts(baseline) : undefined;
+    const hashes: Record<string, string> = codeHashes[chainId as keyof typeof codeHashes];
+    if (release && (!hashes || Object.keys(hashes).length !== targets.length))
+      throw Error(`Incomplete release baseline for chain ${chainId}`);
+
+    const releaseLayoutOf = async (target: Target, artifacts: Artifacts) => {
+      const raw = await ethers.provider.getStorageAt(target.proxy, IMPLEMENTATION_SLOT);
+      const implementation = ethers.utils.getAddress("0x" + raw.slice(-40));
+      const code = await ethers.provider.getCode(implementation);
+      if (code === "0x" || ethers.utils.keccak256(code) !== hashes[target.label])
+        throw Error(`${target.label} ${target.proxy}: unexpected runtime at ${implementation}`);
+
+      const [file, name] = target.candidate.split(":");
+      const build = await artifacts.getBuildInfo(target.candidate);
+      if (!build) throw Error(`No release build for ${target.candidate}`);
+      return { implementation, name, layout: await layoutOf(build.input, file, name) };
+    };
+
     let failures = 0;
     for (const target of targets) {
-      const deployed = await deployedLayoutOf(target.proxy);
+      const deployed = release
+        ? await releaseLayoutOf(target, release)
+        : await deployedLayoutOf(target.proxy);
       const candidate = await candidateLayoutOf(target.candidate);
       const { errors, notes } = compareLayouts(
         deployed.layout,

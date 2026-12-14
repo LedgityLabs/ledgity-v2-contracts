@@ -545,7 +545,7 @@ contract VaultBufferStrategy_IntegrationTest is Test, Fixtures {
 
   function test_updateVaultParams_newPoolMovesBuffer() public {
     vm.prank(liquidityManager);
-    vault.depositToBuffer(BASE_AMOUNT);
+    vault.depositToBuffer(1 ether);
     uint256 bufferBefore = vault.getBufferAssets();
 
     _updateLendingPool(LIDO_MARKET_POOL);

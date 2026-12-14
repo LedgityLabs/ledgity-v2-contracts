@@ -585,7 +585,9 @@ contract LedgityYieldVault is
    *      and the return value is that net amount rather than the assets pulled. The
    *      inherited OpenZeppelin previewDeposit / previewMint / previewWithdraw /
    *      previewRedeem are not overridden either: they ignore the maturity impact, the
-   *      pending fee shares and decimalsOffset. No Ledgity interface or known integrator
+   *      pending fee shares and decimalsOffset. maxWithdraw and maxRedeem report the
+   *      full claim even when the buffer cannot cover an instant exit. Queue the rest
+   *      with requestWithdrawal. No Ledgity interface or known integrator
    *      calls mint() or preview*(): use deposit() / redeem() with convertToShares() /
    *      convertToAssets(), which are the exact conversions.
    */
