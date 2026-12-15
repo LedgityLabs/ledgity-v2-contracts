@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "chainId": "59144",
+  "createdAt": 1797415228167,
+  "meta": {
+    "name": "Legacy LTokens: security update (linea)",
+    "description": "Upgrade the legacy LTokens to a new version that turns off an unused feature. Balances, transfers, withdrawals and migration to the vaults are unchanged.",
+    "txBuilderVersion": "1.16.5",
+    "createdFromSafeAddress": "0x972c17D0adA071db4a0395505dD3Ad0a80809053",
+    "createdFromOwnerAddress": "",
+    "checksum": ""
+  },
+  "transactions": [
+    {
+      "to": "0x4AF215DbE27fc030F37f73109B85F421FAB45B7a",
+      "value": "0",
+      "data": "0x3659cfe600000000000000000000000006ff95bd22769e4c7067b571d92918b066ab145b",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}

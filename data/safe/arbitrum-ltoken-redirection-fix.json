@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "chainId": "42161",
+  "createdAt": 1797415170221,
+  "meta": {
+    "name": "Legacy LTokens: security update (arbitrum)",
+    "description": "Upgrade the legacy LTokens to a new version that turns off an unused feature. Balances, transfers, withdrawals and migration to the vaults are unchanged.",
+    "txBuilderVersion": "1.16.5",
+    "createdFromSafeAddress": "0x972c17D0adA071db4a0395505dD3Ad0a80809053",
+    "createdFromOwnerAddress": "",
+    "checksum": ""
+  },
+  "transactions": [
+    {
+      "to": "0xd54d564606611A3502FE8909bBD3075dbeb77813",
+      "value": "0",
+      "data": "0x3659cfe600000000000000000000000088d5dc96a3e8210b97b6419f529eb0b11fc0bb5b",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}
