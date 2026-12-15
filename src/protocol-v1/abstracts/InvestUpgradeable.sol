@@ -149,34 +149,14 @@ abstract contract InvestUpgradeable is BaseUpgradeable {
   }
 
   /**
-   * @notice Enables redirection of rewards from one account to another.
-   * @param from The address of the account to redirect rewards from.
-   * @param to The address of the account to redirect rewards to.
+   * @notice Closed since December 2026: always reverts.
+   * @dev Every hook on an account walks all the accounts redirecting to it,
+   * recursively, so anyone able to start redirections could attach a 251-deep chain
+   * or a wide fan-in onto any account and make all its transfers revert. No app ever
+   * used the feature. Existing redirections can still be stopped or cleared.
    */
-  function startRewardsRedirection(
-    address from,
-    address to
-  ) public whenNotPaused notBlacklisted(from) notBlacklisted(to) {
-    // Ensure the address is not already redirecting rewards
-    require(rewardsRedirectsFromTo[from] == address(0), "L62");
-
-    // Ensure neither 'from' nor 'to' are the zero address
-    require(from != address(0), "L12");
-    require(to != address(0), "L13");
-
-    // Ensure 'from' and 'to' addresses are distinct
-    require(from != to, "L14");
-
-    // Ensure function caller is either the owner or the 'from' address
-    require(_msgSender() == owner() || _msgSender() == from, "L15");
-
-    // Distribute current rewards and reset investment periods of both accounts
-    _beforeInvestmentChange(from, true);
-    _beforeInvestmentChange(to, true);
-
-    // Activate rewards redirection
-    rewardsRedirectsFromTo[from] = to;
-    rewardsRedirectsToFrom[to].push(from);
+  function startRewardsRedirection(address, address) public pure {
+    revert("L15");
   }
 
   /**
@@ -222,6 +202,28 @@ abstract contract InvestUpgradeable is BaseUpgradeable {
       rewardsRedirectsToFrom[to].length - 1
     ];
     rewardsRedirectsToFrom[to].pop();
+  }
+
+  /**
+   * @notice Drops up to `count` of the redirections pointing to `to`, without
+   * distributing rewards first. Restricted to owner.
+   * @dev Way out for an account whose hook reverts because of the redirections
+   * attached to it (deep chain, wide fan-in, cycle), which stopRewardsRedirection()
+   * cannot undo as it runs that hook first. Each dropped account keeps its own
+   * investment period, so the rewards it accrued since then are minted to itself
+   * instead of to `to`.
+   * @param to The address of the account to drop incoming redirections of.
+   * @param count The maximum number of redirections to drop.
+   */
+  function clearRewardsRedirections(
+    address to,
+    uint256 count
+  ) external onlyOwner {
+    address[] storage froms = rewardsRedirectsToFrom[to];
+    for (uint256 i = 0; i < count && froms.length > 0; i++) {
+      rewardsRedirectsFromTo[froms[froms.length - 1]] = address(0);
+      froms.pop();
+    }
   }
 
   /**

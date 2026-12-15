@@ -149,6 +149,21 @@ contract TestedContract is InvestUpgradeable {
     _beforeInvestmentChange(account, autocompound);
   }
 
+  /**
+   * @dev startRewardsRedirection() is closed since December 2026. This replays its
+   * former logic so the tests can still build the redirections that may exist on chain.
+   */
+  function tool_startRewardsRedirection(address from, address to) public {
+    require(rewardsRedirectsFromTo[from] == address(0), "L62");
+    require(from != address(0), "L12");
+    require(to != address(0), "L13");
+    require(from != to, "L14");
+    _beforeInvestmentChange(from, true);
+    _beforeInvestmentChange(to, true);
+    rewardsRedirectsFromTo[from] = to;
+    rewardsRedirectsToFrom[to].push(from);
+  }
+
   function public_deepResetInvestmentPeriodOf(
     address account
   ) public {
@@ -252,276 +267,18 @@ contract Tests is Test, ModifiersExpectations {
   // === startRewardsRedirection() function ===
   function testFuzz_startRewardsRedirection_1(
     address from,
-    address to
-  ) public {
-    console.log("Should revert if contract is paused ");
-    globalPause.pause();
-    expectRevertPaused();
-    tested.startRewardsRedirection(from, to);
-  }
-
-  function testFuzz_startRewardsRedirection_2(
-    address from,
-    address to
-  ) public {
-    console.log("Should revert if from account is blacklisted");
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Blacklist account
-    globalBlacklist.blacklist(from);
-
-    // Expect revert
-    expectRevertRestricted();
-    tested.startRewardsRedirection(from, to);
-  }
-
-  function testFuzz_startRewardsRedirection_3(
-    address from,
-    address to
-  ) public {
-    console.log("Should revert if to account is blacklisted");
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Blacklist account
-    globalBlacklist.blacklist(to);
-
-    // Expect revert
-    expectRevertRestricted();
-    tested.startRewardsRedirection(from, to);
-  }
-
-  function testFuzz_startRewardsRedirection_4(
-    uint16 aprUD7x3,
-    address from,
-    address to1,
-    address to2
-  ) public {
-    console.log(
-      "Should revert if trying to redirect while a redirection is already active"
-    );
-
-    // Set first random APR
-    tested.setAPR(aprUD7x3);
-
-    // Ensure addresses are different and and not the zero address
-    vm.assume(to1 != address(0));
-    vm.assume(to2 != address(0));
-    vm.assume(from != address(0));
-    vm.assume(to1 != to2);
-    vm.assume(from != to1);
-    vm.assume(from != to2);
-
-    // First redirection
-    tested.startRewardsRedirection(from, to1);
-
-    // Expect revert on a second redirection
-    vm.expectRevert(bytes("L62"));
-    tested.startRewardsRedirection(from, to2);
-
-    // Now stop the first redirection
-    tested.stopRewardsRedirection(from, to1);
-
-    // Second redirection should now work
-    tested.startRewardsRedirection(from, to2);
-  }
-
-  function testFuzz_startRewardsRedirection_5(address to) public {
-    console.log("Should revert if from account is zero address");
-
-    // Ensure to is not the zero address
-    vm.assume(to != address(0));
-
-    // Expect revert
-    vm.expectRevert(bytes("L12"));
-    tested.startRewardsRedirection(address(0), to);
-  }
-
-  function testFuzz_startRewardsRedirection_6(address from) public {
-    console.log("Should revert if to account is zero address");
-
-    // Ensure from is not the zero address
-    vm.assume(from != address(0));
-
-    // Expect revert
-    vm.expectRevert(bytes("L13"));
-    tested.startRewardsRedirection(from, address(0));
-  }
-
-  function testFuzz_startRewardsRedirection_7(
-    address account
-  ) public {
-    console.log("Should revert if from and to are the same account");
-
-    // Ensure account is not the zero address
-    vm.assume(account != address(0));
-
-    // Expect revert
-    vm.expectRevert(bytes("L14"));
-    tested.startRewardsRedirection(account, account);
-  }
-
-  function testFuzz_startRewardsRedirection_8(
-    address from,
     address to,
-    address otherAccount
+    address caller
   ) public {
     console.log(
-      "Should revert if caller is neither the owner nor the from account"
+      "Should always revert, owner included (closed since December 2026)"
     );
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Ensure other account is neither the owner nor the from account nor the zero address
-    vm.assume(otherAccount != address(0));
-    vm.assume(otherAccount != from);
-    vm.assume(otherAccount != globalOwner.owner());
-
-    // Expect revert
     vm.expectRevert(bytes("L15"));
-    vm.prank(otherAccount);
-    tested.startRewardsRedirection(from, to);
-  }
-
-  function testFuzz_startRewardsRedirection_9(
-    uint16 aprUD7x3,
-    address from,
-    address to
-  ) public {
-    console.log("Should success if caller is owner");
-    // Set first random APR
-    tested.setAPR(aprUD7x3);
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Start redirect
-    tested.startRewardsRedirection(from, to);
-  }
-
-  function testFuzz_startRewardsRedirection_10(
-    uint16 aprUD7x3,
-    address from,
-    address to
-  ) public {
-    console.log("Should success if caller is from");
-    // Set first random APR
-    tested.setAPR(aprUD7x3);
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Start redirect
-    vm.prank(from);
-    tested.startRewardsRedirection(from, to);
-  }
-
-  function testFuzz_startRewardsRedirection_11(
-    uint16 aprUD7x3,
-    address from,
-    address to,
-    uint32 duration
-  ) public {
-    console.log(
-      "Should reset from and to accounts investment periods"
-    );
-    // Set first random APR
-    tested.setAPR(aprUD7x3);
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Move time forward to simulate investment period
-    vm.assume(duration > 0);
-    skip(duration);
-
-    // Start redirect
+    vm.prank(caller);
     tested.startRewardsRedirection(from, to);
 
-    // Assert that block timestamp is not 0
-    assertNotEq(block.timestamp, 0);
-
-    // Assert that from and to accounts investment period is equal to block timestamp
-    assertEq(
-      tested.public_accountsInfos(from).period.timestamp,
-      block.timestamp
-    );
-    assertEq(
-      tested.public_accountsInfos(to).period.timestamp,
-      block.timestamp
-    );
-  }
-
-  function testFuzz_startRewardsRedirection_12(
-    uint16 aprUD7x3,
-    address from,
-    address to
-  ) public {
-    console.log(
-      "Should set to at from index in rewardsRedirectsFromTo"
-    );
-    // Set first random APR
-    tested.setAPR(aprUD7x3);
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from != to);
-    vm.assume(from != address(0));
-    vm.assume(to != address(0));
-
-    // Start redirect
+    vm.expectRevert(bytes("L15"));
     tested.startRewardsRedirection(from, to);
-
-    // Assert that to has properly been set in rewardsRedirectsFromTo
-    assertEq(tested.rewardsRedirectsFromTo(from), to);
-  }
-
-  function testFuzz_startRewardsRedirection_13(
-    uint16 aprUD7x3,
-    address from1,
-    address from2,
-    address to
-  ) public {
-    console.log(
-      "Should push from into at to index in rewardsRedirectsToFrom"
-    );
-    // Set first random APR
-    tested.setAPR(aprUD7x3);
-
-    // Ensure accounts different and not not the zero address
-    vm.assume(from1 != to);
-    vm.assume(from2 != to);
-    vm.assume(from1 != address(0));
-    vm.assume(from2 != address(0));
-    vm.assume(to != address(0));
-    vm.assume(from1 != from2);
-
-    // Start redirect from from1 to to
-    tested.startRewardsRedirection(from1, to);
-
-    // Assert that from1 has properly been set in rewardsRedirectsToFrom
-    assertEq(tested.rewardsRedirectsToFrom(to, 0), from1);
-
-    // Start redirect from from2 to to
-    tested.startRewardsRedirection(from2, to);
-
-    // Assert that from2 has properly been set in rewardsRedirectsToFrom
-    assertEq(tested.rewardsRedirectsToFrom(to, 1), from2);
   }
 
   // ======================================
@@ -636,7 +393,7 @@ contract Tests is Test, ModifiersExpectations {
     vm.assume(to != address(0));
 
     // Start redirect
-    tested.startRewardsRedirection(from, to);
+    tested.tool_startRewardsRedirection(from, to);
     tested.stopRewardsRedirection(from, to);
   }
 
@@ -655,7 +412,7 @@ contract Tests is Test, ModifiersExpectations {
     vm.assume(to != address(0));
 
     // Start redirect
-    tested.startRewardsRedirection(from, to);
+    tested.tool_startRewardsRedirection(from, to);
     vm.prank(from);
     tested.stopRewardsRedirection(from, to);
   }
@@ -697,7 +454,7 @@ contract Tests is Test, ModifiersExpectations {
     vm.assume(to != address(0));
 
     // Start redirect
-    tested.startRewardsRedirection(from, to);
+    tested.tool_startRewardsRedirection(from, to);
 
     // Move time forward to simulate investment period
     vm.assume(duration > 0);
@@ -737,7 +494,7 @@ contract Tests is Test, ModifiersExpectations {
     vm.assume(to != address(0));
 
     // Start redirect
-    tested.startRewardsRedirection(from, to);
+    tested.tool_startRewardsRedirection(from, to);
 
     // Assert that rewardsRedirectsFromTo[from] is currently equal to to
     assertEq(tested.rewardsRedirectsFromTo(from), to);
@@ -766,7 +523,7 @@ contract Tests is Test, ModifiersExpectations {
     vm.assume(to != address(0));
 
     // Start redirect
-    tested.startRewardsRedirection(from, to);
+    tested.tool_startRewardsRedirection(from, to);
 
     // Assert that rewardsRedirectsToFrom[to][] is currently equal to from
     assertEq(tested.rewardsRedirectsToFrom(to, 0), from);
@@ -806,9 +563,9 @@ contract Tests is Test, ModifiersExpectations {
     vm.assume(to != address(0));
 
     // Start redirect all from to to
-    tested.startRewardsRedirection(from1, to);
-    tested.startRewardsRedirection(from2, to);
-    tested.startRewardsRedirection(from3, to);
+    tested.tool_startRewardsRedirection(from1, to);
+    tested.tool_startRewardsRedirection(from2, to);
+    tested.tool_startRewardsRedirection(from3, to);
 
     // Assert that they have properly been set in rewardsRedirectsToFrom
     assertEq(tested.rewardsRedirectsToFrom(to, 0), from1);
@@ -825,6 +582,97 @@ contract Tests is Test, ModifiersExpectations {
     // Assert that the array has not third item anymore
     vm.expectRevert();
     tested.rewardsRedirectsToFrom(to, 2);
+  }
+
+  // ==============================================
+  // === clearRewardsRedirections() function ===
+  function testFuzz_clearRewardsRedirections_1(
+    address to,
+    address otherAccount
+  ) public {
+    console.log("Should revert if caller is not the owner");
+    vm.assume(otherAccount != globalOwner.owner());
+
+    expectRevertOnlyOwner();
+    vm.prank(otherAccount);
+    tested.clearRewardsRedirections(to, 1);
+  }
+
+  function test_clearRewardsRedirections_2() public {
+    console.log(
+      "Should drop at most count redirections, from the end, and stop on an empty array"
+    );
+    address to = address(0x70);
+    address from1 = address(0xF1);
+    address from2 = address(0xF2);
+    address from3 = address(0xF3);
+    tested.tool_startRewardsRedirection(from1, to);
+    tested.tool_startRewardsRedirection(from2, to);
+    tested.tool_startRewardsRedirection(from3, to);
+
+    tested.clearRewardsRedirections(to, 2);
+    assertEq(tested.rewardsRedirectsToFrom(to, 0), from1);
+    vm.expectRevert();
+    tested.rewardsRedirectsToFrom(to, 1);
+    assertEq(tested.rewardsRedirectsFromTo(from1), to);
+    assertEq(tested.rewardsRedirectsFromTo(from2), address(0));
+    assertEq(tested.rewardsRedirectsFromTo(from3), address(0));
+
+    tested.clearRewardsRedirections(to, 10);
+    vm.expectRevert();
+    tested.rewardsRedirectsToFrom(to, 0);
+    assertEq(tested.rewardsRedirectsFromTo(from1), address(0));
+  }
+
+  function test_clearRewardsRedirections_3() public {
+    console.log(
+      "Should unlock an account under a chain too deep for its hook, which stop cannot undo"
+    );
+    tested.setAPR(10_000);
+    address root = address(0x500);
+    vm.prank(root);
+    tested.stake(1e6);
+
+    // Chain of 300 accounts onto root, built in one block
+    address head = root;
+    for (uint160 i = 1; i <= 300; i++) {
+      address hop = address(0x1000 + i);
+      tested.tool_startRewardsRedirection(hop, head);
+      head = hop;
+    }
+    vm.warp(block.timestamp + 1 days);
+
+    vm.expectRevert();
+    tested.public_beforeInvestmentChange{ gas: 30_000_000 }(root, true);
+    vm.expectRevert();
+    tested.stopRewardsRedirection{ gas: 30_000_000 }(address(0x1001), root);
+
+    // Dropping the first link frees root, the rest of the chain stays on the first hop
+    tested.clearRewardsRedirections(root, 1);
+    tested.public_beforeInvestmentChange(root, true);
+    vm.prank(root);
+    tested.unstake(1e6);
+    assertEq(tested.rewardsRedirectsFromTo(address(0x1002)), address(0x1001));
+  }
+
+  function test_clearRewardsRedirections_4() public {
+    console.log("Should break a redirection cycle");
+    address a = address(0xA);
+    address b = address(0xB);
+    tested.tool_startRewardsRedirection(a, b);
+    tested.tool_startRewardsRedirection(b, a);
+    vm.warp(block.timestamp + 1 days);
+
+    vm.expectRevert();
+    tested.public_beforeInvestmentChange{ gas: 30_000_000 }(a, true);
+    vm.expectRevert();
+    tested.stopRewardsRedirection{ gas: 30_000_000 }(a, b);
+
+    tested.clearRewardsRedirections(b, 1);
+    assertEq(tested.rewardsRedirectsFromTo(a), address(0));
+    assertEq(tested.rewardsRedirectsFromTo(b), a);
+    tested.public_beforeInvestmentChange(a, true);
+    tested.public_beforeInvestmentChange(b, true);
   }
 
   // =========================
@@ -1422,7 +1270,7 @@ contract Tests is Test, ModifiersExpectations {
     assertEq(tested.public_deepInvestmentOf(account1), amount + 1);
 
     // Redirect account2 rewards to account1
-    tested.startRewardsRedirection(account2, account1);
+    tested.tool_startRewardsRedirection(account2, account1);
 
     // Assert that deep investment of account1 is equal to its investment plus account2 investment
     assertEq(
@@ -1431,7 +1279,7 @@ contract Tests is Test, ModifiersExpectations {
     );
 
     // Redirect account3 rewards to account2
-    tested.startRewardsRedirection(account3, account2);
+    tested.tool_startRewardsRedirection(account3, account2);
 
     // Assert that deep investment of account1 is equal to its investment plus account2 investment plus account3 investment
     assertEq(
@@ -1684,10 +1532,10 @@ contract Tests is Test, ModifiersExpectations {
     tested.stake(investedAmount + 3);
 
     // Redirect account2 rewards to account1
-    tested.startRewardsRedirection(account2, account1);
+    tested.tool_startRewardsRedirection(account2, account1);
 
     // Redirect account3 rewards to account2
-    tested.startRewardsRedirection(account3, account2);
+    tested.tool_startRewardsRedirection(account3, account2);
 
     // Consider that now account1 deposited amount is equal to account1 + account2 deposited amounts
     uint256 depositedAmount = investedAmount +
@@ -1894,10 +1742,10 @@ contract Tests is Test, ModifiersExpectations {
     tested.stake(amount + 3);
 
     // Redirect account2 rewards to account1
-    tested.startRewardsRedirection(account2, account1);
+    tested.tool_startRewardsRedirection(account2, account1);
 
     // Redirect account3 rewards to account2
-    tested.startRewardsRedirection(account3, account2);
+    tested.tool_startRewardsRedirection(account3, account2);
 
     // Assert that current accounts investment period is 1 (first block timestamp)
     assertEq(
@@ -2134,10 +1982,10 @@ contract Tests is Test, ModifiersExpectations {
     tested.stake(investedAmount + 3);
 
     // Redirect account2 rewards to account1
-    tested.startRewardsRedirection(account2, account1);
+    tested.tool_startRewardsRedirection(account2, account1);
 
     // Redirect account3 rewards to account2
-    tested.startRewardsRedirection(account3, account2);
+    tested.tool_startRewardsRedirection(account3, account2);
 
     // Assert that current accounts stakes are equal to invested amount
     assertEq(tested.stakeOf(account1), investedAmount + 1);
@@ -2281,10 +2129,10 @@ contract Tests is Test, ModifiersExpectations {
     tested.stake(investedAmount + 3);
 
     // Redirect account2 rewards to account1
-    tested.startRewardsRedirection(account2, account1);
+    tested.tool_startRewardsRedirection(account2, account1);
 
     // Redirect account3 rewards to account2
-    tested.startRewardsRedirection(account3, account2);
+    tested.tool_startRewardsRedirection(account3, account2);
 
     // Assert that current accounts investment period is 1 (first block timestamp)
     assertEq(
