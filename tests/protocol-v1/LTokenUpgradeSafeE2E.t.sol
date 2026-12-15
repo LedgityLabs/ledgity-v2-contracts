@@ -9,11 +9,12 @@ import { LToken } from "../../src/protocol-v1/LToken.sol";
 
 /**
  * @title Skip_LTokenUpgradeSafeE2E
- * @notice Checks a legacy LToken withdrawal-only bundle executed through the real Safe on a
- * local anvil fork by `ledgity-api/scripts/rehearseMultisigBundle.ts`, comparing the block
- * just before the execution with the block just after it: same getter values and same
- * storage slots read, the bundle's implementation, deposits closed, transfers open, no
- * re-initialization.
+ * @notice Checks a legacy LToken upgrade bundle (withdrawal only, then the rewards
+ * redirection fix) executed through the real Safe on a local anvil fork by
+ * `ledgity-api/scripts/rehearseMultisigBundle.ts`, comparing the block just before the
+ * execution with the block just after it: same getter values and same storage slots read,
+ * the bundle's implementation, deposits and rewards redirections closed, transfers open,
+ * no re-initialization.
  *
  * @dev Env: ANVIL_URL, PRE_BLOCK, POST_BLOCK, LTOKENS (comma separated), NEW_IMPL.
  */
@@ -145,6 +146,13 @@ contract Skip_LTokenUpgradeSafeE2E is Test {
       vm.expectRevert(bytes("Ownable: caller is not the owner"));
       vm.prank(address(0xBAD));
       t.switchWithdrawalOnly(false);
+
+      // Nobody can start a rewards redirection, the owner included
+      vm.expectRevert(bytes("L15"));
+      t.startRewardsRedirection(address(0xA), address(0xB));
+      vm.expectRevert(bytes("Ownable: caller is not the owner"));
+      vm.prank(address(0xBAD));
+      t.clearRewardsRedirections(address(0xB), 1);
       vm.expectRevert(
         bytes("Initializable: contract is already initialized")
       );

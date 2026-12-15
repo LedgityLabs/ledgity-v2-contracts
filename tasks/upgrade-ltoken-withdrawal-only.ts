@@ -18,7 +18,7 @@ import path from "path";
  */
 
 /// @dev v2 vault proxies whose lToken() is a legacy v1 LToken, per chain id
-const VAULTS_BY_CHAIN: Record<number, { symbol: string; address: string }[]> = {
+export const VAULTS_BY_CHAIN: Record<number, { symbol: string; address: string }[]> = {
   8453: [
     { symbol: "lyUSD", address: "0x916f179D5D9B7d8Ad815AC2f8570aabF0C6a6e38" },
     { symbol: "lyEUR", address: "0xFaA1e3720e6Ef8cC76A800DB7B3dF8944833b134" },
@@ -35,7 +35,7 @@ const VAULTS_BY_CHAIN: Record<number, { symbol: string; address: string }[]> = {
 };
 
 /// @dev Legacy v1 LTokens that no v2 vault points to, closed all the same before the sunset
-const UNLINKED_LTOKENS_BY_CHAIN: Record<
+export const UNLINKED_LTOKENS_BY_CHAIN: Record<
   number,
   { symbol: string; address: string }[]
 > = {

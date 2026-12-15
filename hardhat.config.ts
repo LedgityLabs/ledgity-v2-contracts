@@ -8,6 +8,7 @@ import "./tasks/verify";
 import "./tasks/extract-abis";
 import "./tasks/deploy-mock-ccip-token";
 import "./tasks/upgrade-ltoken-withdrawal-only";
+import "./tasks/upgrade-ltoken-redirection-fix";
 import "./tasks/upgrade-staking-rewards-fix";
 import "./tasks/upgrade-vault-fixes";
 import "./tasks/check-storage-layout";
