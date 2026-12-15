@@ -10,8 +10,8 @@ below are not answered.
 - Reports are handled privately. Nothing is published about a report, by either side,
   without a written agreement.
 - A report must name the contract, the function, the exact path to a loss or a freeze and,
-  when it concerns a deployed contract, the chain and proxy address. A reproducible test is
-  welcome. A list of patterns is not a report.
+  when it concerns a deployed contract, the chain and proxy address. No test is needed: we
+  reproduce every report ourselves. A list of patterns is not a report.
 - A `vaultType` classification discrepancy alone does not demonstrate loss or frozen funds.
   Reports must identify the consuming integration and the resulting behavior.
 - Automated or AI-assisted reviews must be checked by a person before being sent. The code
