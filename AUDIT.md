@@ -14,9 +14,19 @@ below are not answered.
   reproduce every report ourselves. A list of patterns is not a report.
 - A `vaultType` classification discrepancy alone does not demonstrate loss or frozen funds.
   Reports must identify the consuming integration and the resulting behavior.
-- Automated or AI-assisted reviews must be checked by a person before being sent. The code
-  carries `Audit/LLM note:` comments on the functions that are most often misread: read them
-  before reporting the function they sit on.
+- Check your data before sending. Read the deployed state of the contract you report on and
+  measure the real exposure: the balances held outside Ledgity's own wallets (the Safe that
+  owns the contracts, the vaults' liquidity managers, the deployer), not the total supply or
+  the TVL. Every contract is upgradeable by the Safe, so a freeze is rated on the funds it
+  actually exposes, knowing an upgrade can lift it. Severity is judged on that, not on the
+  worst case of the pattern.
+- Automated or AI-assisted reviews must be checked by a person before being sent: run the path
+  against the deployed contracts, confirm every number with live data, and drop what does not hold.
+  Reports mass-produced by a scanner or an LLM and sent without that check are not answered.
+  A report that brings real value can be rewarded, but automated or LLM-generated reports that
+  were not cross-checked or taken further than the pattern are held to a far stricter bar.
+  The code carries `Audit/LLM note:` comments on the functions that are most often misread:
+  read them before reporting the function they sit on.
 
 ## What is deployed
 
